@@ -693,6 +693,10 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             border-color: transparent;
             background: #f5f5f5;
         }
+        .ajanda-tablo tr.ajanda-duzenlenebilir td.danisman-hucre {
+            background: #e8f0fe;
+            color: #3d4db7;
+        }
         .ajanda-tablo .hafta-baslik {
             background: #667eea15;
             color: #667eea;
@@ -722,7 +726,6 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             border-radius: 8px;
             font-size: 14px;
         }
-
 
         .login-ayirici {
             display: flex;
@@ -1564,7 +1567,26 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
         let KULLANICILAR = {};
         let oturumAciliyor = false;
 
-        const DANISMAN_LISTESI = ["Barış", "Burak", "Murat", "İbrahim", "Dilshod", "Orkun", "Denizhan"];
+        const DANISMAN_LISTESI = ["Barış", "Burak", "Murat", "İbrahim", "Orkun", "Denizhan"];
+
+        function ajandaAdEslesir(a, b) {
+            return String(a || '').trim().toLocaleLowerCase('tr-TR') === String(b || '').trim().toLocaleLowerCase('tr-TR');
+        }
+        function ajandaAdminiMi() {
+            return ['barış', 'burak', 'sena'].includes(currentUser);
+        }
+        function ajandaSatiriniDuzenleyebilir(danisman) {
+            if (ajandaAdminiMi()) return true;
+            return ajandaAdEslesir(danisman, currentUser);
+        }
+        function ajandaDuzenleyebilirMi() {
+            return DANISMAN_LISTESI.some(d => ajandaSatiriniDuzenleyebilir(d));
+        }
+        function ajandaYetkiMetni() {
+            if (ajandaAdminiMi()) return { metin: '✏️ Tüm satırları düzenleyebilirsiniz', renk: '#28a745' };
+            if (ajandaDuzenleyebilirMi()) return { metin: '✏️ Yalnızca kendi satırınızı düzenleyebilirsiniz', renk: '#667eea' };
+            return { metin: '👁️ Salt okunur', renk: '#999' };
+        }
 
         const VARSAYILAN_CARILER = {
             "120.01.0001": { kod: "120.01.0001", isim: "YENİ SÜPER GAZ SANAYİ VE TİCARET LİMİTED ŞİRKETİ", ulke: "TÜRKİYE", sehir: "İSTANBUL", telefon: "", email: "", ilgili_kisi: "", olusturan: "sistem", olusturma_tarihi: new Date().toLocaleString('tr-TR'), duzenleyen: "", duzenleme_tarihi: "" },
@@ -2276,10 +2298,33 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
 
         async function ajandaVerileriniKaydet() {
             try {
-                await db.collection('ayarlar').doc('ajanda_aylik').set({
-                    aylar: ajandaVerileri,
+                const ref = db.collection('ayarlar').doc('ajanda_aylik');
+                const doc = await ref.get();
+                const guncel = (doc.exists && doc.data().aylar) ? JSON.parse(JSON.stringify(doc.data().aylar)) : {};
+                Object.keys(ajandaVerileri || {}).forEach(ayKey => {
+                    const yerelAy = ajandaVerileri[ayKey] || {};
+                    const yazilacak = {};
+                    Object.keys(yerelAy).forEach(danisman => {
+                        if (!ajandaSatiriniDuzenleyebilir(danisman)) return;
+                        const hucre = yerelAy[danisman] || {};
+                        yazilacak[danisman] = {
+                            h1: hucre.h1 || '',
+                            h2: hucre.h2 || '',
+                            h3: hucre.h3 || '',
+                            h4: hucre.h4 || ''
+                        };
+                    });
+                    if (!Object.keys(yazilacak).length) return;
+                    if (!guncel[ayKey]) guncel[ayKey] = {};
+                    Object.keys(yazilacak).forEach(danisman => {
+                        guncel[ayKey][danisman] = yazilacak[danisman];
+                    });
+                });
+                await ref.set({
+                    aylar: guncel,
                     sonGuncelleme: new Date().toLocaleString('tr-TR')
                 });
+                ajandaVerileri = guncel;
                 return true;
             } catch (e) {
                 console.error('Ajanda kaydetme hatası:', e);
@@ -2320,16 +2365,16 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
         function ajandaPaneliniGoster() {
             const kaydetBtn = document.getElementById('ajandaKaydetBtn');
             const durumEl = document.getElementById('ajandaDurum');
-            
-            const isAdmin = ['barış', 'burak', 'sena'].includes(currentUser);
-            if (isAdmin) {
-                kaydetBtn.style.display = 'inline-block';
-                durumEl.textContent = '✏️ Düzenleme yetkiniz var';
-                durumEl.style.color = '#28a745';
-            } else {
-                kaydetBtn.style.display = 'none';
-                durumEl.textContent = '👁️ Sadece görüntüleme';
-                durumEl.style.color = '#667eea';
+            const yetki = ajandaYetkiMetni();
+            if (kaydetBtn) {
+                kaydetBtn.style.display = ajandaDuzenleyebilirMi() ? 'inline-block' : 'none';
+                kaydetBtn.style.background = '#28a745';
+                kaydetBtn.style.color = 'white';
+                kaydetBtn.textContent = ajandaAdminiMi() ? '💾 Tüm Değişiklikleri Kaydet' : '💾 Değişiklikleri Kaydet';
+            }
+            if (durumEl) {
+                durumEl.textContent = yetki.metin;
+                durumEl.style.color = yetki.renk;
             }
             
             yilListesiniOlustur();
@@ -2354,7 +2399,7 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             const container = document.getElementById('ajandaAylikContainer');
             if (!container) return;
             
-            const isAdmin = ['barış', 'burak', 'sena'].includes(currentUser);
+            const yetki = ajandaYetkiMetni();
             
             if (!ayKey || !ayKey.includes('-')) {
                 container.innerHTML = '<p style="text-align:center;color:#999;">Lütfen geçerli bir ay seçin</p>';
@@ -2363,20 +2408,6 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             
             const [yil, ay] = ayKey.split('-');
             const ayAdi = new Date(parseInt(yil), parseInt(ay) - 1).toLocaleString('tr-TR', { month: 'long', year: 'numeric' });
-            
-            if (!ajandaVerileri[ayKey]) {
-                ajandaVerileri[ayKey] = {};
-                DANISMAN_LISTESI.forEach(d => {
-                    ajandaVerileri[ayKey][d] = { h1: '', h2: '', h3: '', h4: '' };
-                });
-                ajandaVerileriniKaydet().catch(e => console.log('Otomatik kayıt hatası:', e));
-            }
-            
-            DANISMAN_LISTESI.forEach(d => {
-                if (!ajandaVerileri[ayKey][d]) {
-                    ajandaVerileri[ayKey][d] = { h1: '', h2: '', h3: '', h4: '' };
-                }
-            });
             
             const suankiAy = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
             let ayDurumu = '';
@@ -2394,7 +2425,7 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                     <h4>📅 ${ayAdi}</h4>
                     <div style="display:flex;gap:10px;align-items:center;">
                         ${ayDurumu}
-                        <span style="font-size:12px;">${isAdmin ? '✏️ Düzenlenebilir' : '👁️ Salt Okunur'}</span>
+                        <span style="font-size:12px;">${yetki.metin}</span>
                     </div>
                 </div>
                 <div style="overflow-x:auto;">
@@ -2411,42 +2442,21 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                         <tbody>`;
             
             DANISMAN_LISTESI.forEach(danisman => {
-                const veri = ajandaVerileri[ayKey][danisman] || { h1: '', h2: '', h3: '', h4: '' };
+                const veri = (ajandaVerileri[ayKey] && ajandaVerileri[ayKey][danisman]) || { h1: '', h2: '', h3: '', h4: '' };
+                const duzenler = ajandaSatiriniDuzenleyebilir(danisman);
+                const sinif = duzenler ? '' : 'readonly-textarea';
+                const kilit = duzenler ? '' : 'readonly';
+                const h1 = escapeHtml(veri.h1 || '');
+                const h2 = escapeHtml(veri.h2 || '');
+                const h3 = escapeHtml(veri.h3 || '');
+                const h4 = escapeHtml(veri.h4 || '');
                 html += `
-                            <tr>
-                                <td class="danisman-hucre">${danisman}</td>
-                                <td><textarea 
-                                    class="${isAdmin ? '' : 'readonly-textarea'}"
-                                    ${isAdmin ? '' : 'readonly'}
-                                    data-ay="${ayKey}" 
-                                    data-danisman="${danisman}" 
-                                    data-hafta="h1"
-                                    onchange="ajandaHucreGuncelle(this)"
-                                    placeholder="1. hafta...">${veri.h1 || ''}</textarea></td>
-                                <td><textarea 
-                                    class="${isAdmin ? '' : 'readonly-textarea'}"
-                                    ${isAdmin ? '' : 'readonly'}
-                                    data-ay="${ayKey}" 
-                                    data-danisman="${danisman}" 
-                                    data-hafta="h2"
-                                    onchange="ajandaHucreGuncelle(this)"
-                                    placeholder="2. hafta...">${veri.h2 || ''}</textarea></td>
-                                <td><textarea 
-                                    class="${isAdmin ? '' : 'readonly-textarea'}"
-                                    ${isAdmin ? '' : 'readonly'}
-                                    data-ay="${ayKey}" 
-                                    data-danisman="${danisman}" 
-                                    data-hafta="h3"
-                                    onchange="ajandaHucreGuncelle(this)"
-                                    placeholder="3. hafta...">${veri.h3 || ''}</textarea></td>
-                                <td><textarea 
-                                    class="${isAdmin ? '' : 'readonly-textarea'}"
-                                    ${isAdmin ? '' : 'readonly'}
-                                    data-ay="${ayKey}" 
-                                    data-danisman="${danisman}" 
-                                    data-hafta="h4"
-                                    onchange="ajandaHucreGuncelle(this)"
-                                    placeholder="4. hafta...">${veri.h4 || ''}</textarea></td>
+                            <tr class="${duzenler ? 'ajanda-duzenlenebilir' : ''}">
+                                <td class="danisman-hucre">${escapeHtml(danisman)}</td>
+                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h1" onchange="ajandaHucreGuncelle(this)" placeholder="1. hafta...">${h1}</textarea></td>
+                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h2" onchange="ajandaHucreGuncelle(this)" placeholder="2. hafta...">${h2}</textarea></td>
+                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h3" onchange="ajandaHucreGuncelle(this)" placeholder="3. hafta...">${h3}</textarea></td>
+                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h4" onchange="ajandaHucreGuncelle(this)" placeholder="4. hafta...">${h4}</textarea></td>
                             </tr>`;
             });
             
@@ -2464,6 +2474,7 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             const danisman = textarea.dataset.danisman;
             const hafta = textarea.dataset.hafta;
             const deger = textarea.value;
+            if (!ajandaSatiriniDuzenleyebilir(danisman)) return;
             
             if (!ajandaVerileri[ay]) {
                 ajandaVerileri[ay] = {};
@@ -2483,18 +2494,27 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
         }
 
         async function ajandaDegisiklikleriKaydet() {
-            try {
-                await ajandaVerileriniKaydet();
-                const kaydetBtn = document.getElementById('ajandaKaydetBtn');
-                if (kaydetBtn) {
-                    kaydetBtn.style.background = '#28a745';
-                    kaydetBtn.style.color = 'white';
-                    kaydetBtn.textContent = '💾 Tüm Değişiklikleri Kaydet';
-                }
-                alert('✅ Ajanda başarıyla kaydedildi!');
-            } catch (e) {
-                alert('❌ Kayıt hatası: ' + e.message);
+            if (!ajandaDuzenleyebilirMi()) {
+                alert('Bu ajandada düzenleme yetkiniz yok.');
+                return;
             }
+            const ok = await ajandaVerileriniKaydet();
+            if (!ok) {
+                alert('Kayıt sırasında bir hata oluştu.');
+                return;
+            }
+            const kaydetBtn = document.getElementById('ajandaKaydetBtn');
+            if (kaydetBtn) {
+                kaydetBtn.style.background = '#28a745';
+                kaydetBtn.style.color = 'white';
+                kaydetBtn.textContent = ajandaAdminiMi() ? '💾 Tüm Değişiklikleri Kaydet' : '💾 Değişiklikleri Kaydet';
+            }
+            const yilSelect = document.getElementById('ajandaYilSelect');
+            const aySelect = document.getElementById('ajandaAySelect');
+            if (yilSelect && aySelect && yilSelect.value && aySelect.value) {
+                ajandaAylikGoster(yilSelect.value + '-' + aySelect.value);
+            }
+            alert(ajandaAdminiMi() ? 'Ajanda kaydedildi.' : 'Kendi satırınız kaydedildi.');
         }
 
         function tumAylariSec() {
