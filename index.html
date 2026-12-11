@@ -703,6 +703,18 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             font-weight: 700;
             text-align: center;
             font-size: 12px;
+            line-height: 1.35;
+        }
+        .ajanda-tablo .hafta-baslik small,
+        .ajanda-tablo .hafta-baslik .hafta-gun {
+            display: block;
+            font-weight: 600;
+            font-size: 11px;
+            color: #3d4db7;
+        }
+        .ajanda-tablo .hafta-baslik .hafta-gun {
+            font-weight: 500;
+            font-size: 10px;
         }
         .ajanda-ay-secimi {
             display: flex;
@@ -2311,7 +2323,9 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                             h1: hucre.h1 || '',
                             h2: hucre.h2 || '',
                             h3: hucre.h3 || '',
-                            h4: hucre.h4 || ''
+                            h4: hucre.h4 || '',
+                            h5: hucre.h5 || '',
+                            h6: hucre.h6 || ''
                         };
                     });
                     if (!Object.keys(yazilacak).length) return;
@@ -2344,16 +2358,12 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                 }
             });
             
-            const currentYear = new Date().getFullYear().toString();
-            mevcutYillar.add(currentYear);
-            
-            for (let i = 1; i <= 5; i++) {
-                mevcutYillar.add((new Date().getFullYear() + i).toString());
-            }
-            
-            for (let i = 1; i <= 2; i++) {
-                mevcutYillar.add((new Date().getFullYear() - i).toString());
-            }
+            const buYil = new Date().getFullYear();
+            const kayitliYillar = Array.from(mevcutYillar).map(y => parseInt(y, 10)).filter(y => y >= 2000 && y <= 2100);
+            const ilkYil = Math.min(buYil - 2, ...(kayitliYillar.length ? kayitliYillar : [buYil]));
+            const sonYil = Math.max(2035, ...(kayitliYillar.length ? kayitliYillar : [2035]));
+            for (let y = ilkYil; y <= sonYil; y++) mevcutYillar.add(String(y));
+            const currentYear = String(buYil);
             
             const siraliYillar = Array.from(mevcutYillar).sort();
             
@@ -2395,6 +2405,37 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             }, 100);
         }
 
+        const AJANDA_GUN_KISA = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+
+        function ajandaHaftalari(yil, ay) {
+            const y = parseInt(yil, 10);
+            const m = parseInt(ay, 10);
+            const sonGun = new Date(y, m, 0).getDate();
+            const haftalar = [];
+            let gun = 1;
+            while (gun <= sonGun && haftalar.length < 6) {
+                const basTarih = new Date(y, m - 1, gun);
+                const dow = basTarih.getDay();
+                const pazaraKalan = dow === 0 ? 0 : 7 - dow;
+                const bit = Math.min(sonGun, gun + pazaraKalan);
+                const bitTarih = new Date(y, m - 1, bit);
+                haftalar.push({
+                    no: haftalar.length + 1,
+                    bas: gun,
+                    bit: bit,
+                    basGun: AJANDA_GUN_KISA[basTarih.getDay()],
+                    bitGun: AJANDA_GUN_KISA[bitTarih.getDay()],
+                    anahtar: 'h' + (haftalar.length + 1)
+                });
+                gun = bit + 1;
+            }
+            return haftalar;
+        }
+
+        function ajandaHaftaAralikMetni(hafta) {
+            return hafta.bas === hafta.bit ? String(hafta.bas) : (hafta.bas + '–' + hafta.bit);
+        }
+
         function ajandaAylikGoster(ayKey) {
             const container = document.getElementById('ajandaAylikContainer');
             if (!container) return;
@@ -2407,6 +2448,7 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             }
             
             const [yil, ay] = ayKey.split('-');
+            const haftalar = ajandaHaftalari(yil, ay);
             const ayAdi = new Date(parseInt(yil), parseInt(ay) - 1).toLocaleString('tr-TR', { month: 'long', year: 'numeric' });
             
             const suankiAy = new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0');
@@ -2429,34 +2471,29 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                     </div>
                 </div>
                 <div style="overflow-x:auto;">
-                    <table class="ajanda-tablo">
+                    <table class="ajanda-tablo" style="min-width:${140 + haftalar.length * 150}px">
                         <thead>
                             <tr>
                                 <th class="danisman-baslik">Danışman</th>
-                                <th class="hafta-baslik">1. Hafta<br><small style="font-weight:normal;"></small></th>
-                                <th class="hafta-baslik">2. Hafta<br><small style="font-weight:normal;"></small></th>
-                                <th class="hafta-baslik">3. Hafta<br><small style="font-weight:normal;"></small></th>
-                                <th class="hafta-baslik">4. Hafta<br><small style="font-weight:normal;"></small></th>
+                                ${haftalar.map(h => `<th class="hafta-baslik">${h.no}. Hafta<br><small>${ajandaHaftaAralikMetni(h)}</small><span class="hafta-gun">${h.bas === h.bit ? h.basGun : h.basGun + ' – ' + h.bitGun}</span></th>`).join('')}
                             </tr>
                         </thead>
                         <tbody>`;
             
             DANISMAN_LISTESI.forEach(danisman => {
-                const veri = (ajandaVerileri[ayKey] && ajandaVerileri[ayKey][danisman]) || { h1: '', h2: '', h3: '', h4: '' };
+                const veri = (ajandaVerileri[ayKey] && ajandaVerileri[ayKey][danisman]) || {};
                 const duzenler = ajandaSatiriniDuzenleyebilir(danisman);
                 const sinif = duzenler ? '' : 'readonly-textarea';
                 const kilit = duzenler ? '' : 'readonly';
-                const h1 = escapeHtml(veri.h1 || '');
-                const h2 = escapeHtml(veri.h2 || '');
-                const h3 = escapeHtml(veri.h3 || '');
-                const h4 = escapeHtml(veri.h4 || '');
+                const hucreler = haftalar.map(h => {
+                    const metin = escapeHtml(veri[h.anahtar] || '');
+                    const yer = ajandaHaftaAralikMetni(h);
+                    return `<td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="${h.anahtar}" onchange="ajandaHucreGuncelle(this)" placeholder="${yer}">${metin}</textarea></td>`;
+                }).join('');
                 html += `
                             <tr class="${duzenler ? 'ajanda-duzenlenebilir' : ''}">
                                 <td class="danisman-hucre">${escapeHtml(danisman)}</td>
-                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h1" onchange="ajandaHucreGuncelle(this)" placeholder="1. hafta...">${h1}</textarea></td>
-                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h2" onchange="ajandaHucreGuncelle(this)" placeholder="2. hafta...">${h2}</textarea></td>
-                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h3" onchange="ajandaHucreGuncelle(this)" placeholder="3. hafta...">${h3}</textarea></td>
-                                <td><textarea class="${sinif}" ${kilit} data-ay="${ayKey}" data-danisman="${escapeHtml(danisman)}" data-hafta="h4" onchange="ajandaHucreGuncelle(this)" placeholder="4. hafta...">${h4}</textarea></td>
+                                ${hucreler}
                             </tr>`;
             });
             
@@ -2480,7 +2517,7 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                 ajandaVerileri[ay] = {};
             }
             if (!ajandaVerileri[ay][danisman]) {
-                ajandaVerileri[ay][danisman] = { h1: '', h2: '', h3: '', h4: '' };
+                ajandaVerileri[ay][danisman] = { h1: '', h2: '', h3: '', h4: '', h5: '', h6: '' };
             }
             
             ajandaVerileri[ay][danisman][hafta] = deger;
@@ -2557,7 +2594,9 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             
             seciliAylar.forEach(ay => {
                 const ayAdi = ayAdlari[ay];
-                basliklar.push(`${ayAdi} 1.Hafta`, `${ayAdi} 2.Hafta`, `${ayAdi} 3.Hafta`, `${ayAdi} 4.Hafta`);
+                ajandaHaftalari(yil, ay).forEach(h => {
+                    basliklar.push(`${ayAdi} ${h.no}. Hafta (${ajandaHaftaAralikMetni(h)})`);
+                });
             });
             
             const satirlar = [basliklar];
@@ -2567,14 +2606,12 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                 
                 seciliAylar.forEach(ay => {
                     const ayKey = yil + '-' + ay;
-                    const veri = ajandaVerileri[ayKey] && ajandaVerileri[ayKey][danisman] 
-                        ? ajandaVerileri[ayKey][danisman] 
-                        : { h1: '', h2: '', h3: '', h4: '' };
-                    
-                    satir.push(veri.h1 || '');
-                    satir.push(veri.h2 || '');
-                    satir.push(veri.h3 || '');
-                    satir.push(veri.h4 || '');
+                    const veri = ajandaVerileri[ayKey] && ajandaVerileri[ayKey][danisman]
+                        ? ajandaVerileri[ayKey][danisman]
+                        : {};
+                    ajandaHaftalari(yil, ay).forEach(h => {
+                        satir.push(veri[h.anahtar] || '');
+                    });
                 });
                 
                 satirlar.push(satir);
