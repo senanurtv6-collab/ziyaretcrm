@@ -1562,7 +1562,8 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             "dilshod": { yetki: "kendi", email: "dilshod@iceinoxcrm.web.app" },
             "barış": { yetki: "tum", email: "baris@iceinoxcrm.web.app" },
             "burak": { yetki: "tum", email: "burak@iceinoxcrm.web.app" },
-            "sena": { yetki: "tum", email: "sena.nur.tv6@gmail.com" }
+            "sena": { yetki: "tum", email: "sena.nur.tv6@gmail.com" },
+            "gokce": { yetki: "kendi", email: "gokce@iceinoxcrm.web.app", sifre: "gt246846" }
         };
 
         const EPOSTA_TAKMA_AD = {
@@ -1573,7 +1574,8 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             "orkun@iceinoxcrm.web.app": "orkun",
             "dilshod@iceinoxcrm.web.app": "dilshod",
             "baris@iceinoxcrm.web.app": "barış",
-            "burak@iceinoxcrm.web.app": "burak"
+            "burak@iceinoxcrm.web.app": "burak",
+            "gokce@iceinoxcrm.web.app": "gokce"
         };
 
         let KULLANICILAR = {};
@@ -2222,19 +2224,31 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
             return currentUserYetki === 'tum' || ['barış', 'burak', 'sena'].includes(currentUser);
         }
 
+        function varsayilanKullanicilariBirlestir() {
+            Object.keys(VARSAYILAN_KULLANICILAR).forEach(ad => {
+                const varsayilan = VARSAYILAN_KULLANICILAR[ad];
+                if (!KULLANICILAR[ad]) {
+                    KULLANICILAR[ad] = JSON.parse(JSON.stringify(varsayilan));
+                    return;
+                }
+                if (!KULLANICILAR[ad].email) {
+                    KULLANICILAR[ad].email = varsayilan.email || kullaniciEposta(ad);
+                }
+                if (!KULLANICILAR[ad].yetki) {
+                    KULLANICILAR[ad].yetki = varsayilan.yetki;
+                }
+                if (!KULLANICILAR[ad].sifre && varsayilan.sifre) {
+                    KULLANICILAR[ad].sifre = varsayilan.sifre;
+                }
+            });
+        }
+
         async function kullanicilariYukle() {
             try {
                 const doc = await db.collection('ayarlar').doc('kullanicilar').get();
                 if (doc.exists && doc.data().kullanicilar) {
                     KULLANICILAR = doc.data().kullanicilar;
-                    Object.keys(KULLANICILAR).forEach(ad => {
-                        if (KULLANICILAR[ad] && !KULLANICILAR[ad].email) {
-                            KULLANICILAR[ad].email = (VARSAYILAN_KULLANICILAR[ad] && VARSAYILAN_KULLANICILAR[ad].email) || kullaniciEposta(ad);
-                        }
-                        if (KULLANICILAR[ad] && !KULLANICILAR[ad].yetki && VARSAYILAN_KULLANICILAR[ad]) {
-                            KULLANICILAR[ad].yetki = VARSAYILAN_KULLANICILAR[ad].yetki;
-                        }
-                    });
+                    varsayilanKullanicilariBirlestir();
                 } else {
                     KULLANICILAR = JSON.parse(JSON.stringify(VARSAYILAN_KULLANICILAR));
                 }
@@ -3313,13 +3327,10 @@ n.strs.push(s);Un(r.wbrels,-1,"sharedStrings."+t,Pn.SST)}s="xl/workbook."+t;Qr(i
                 await oturumuBaslat(ad);
                 return;
             } catch (e) {
-                const kod = e.code || '';
-                if (kod !== 'auth/operation-not-allowed' && kod !== 'auth/configuration-not-found' && kod !== 'auth/user-not-found' && kod !== 'auth/wrong-password' && kod !== 'auth/invalid-credential' && kod !== 'auth/invalid-email') {
-                    girisHatasiGoster('Giriş yapılamadı. Kullanıcı adı ve şifreyi kontrol edin.');
-                    return;
-                }
+                // Arayüzden eklenen kullanıcının Firebase Auth hesabı olmayabilir.
+                // Auth başarısız olsa da CRM şifresi doğruysa girişe izin ver.
             }
-            const userData = KULLANICILAR[ad];
+            const userData = KULLANICILAR[ad] || VARSAYILAN_KULLANICILAR[ad];
             if (userData && userData.sifre && userData.sifre === password) {
                 await oturumuBaslat(ad);
             } else {
